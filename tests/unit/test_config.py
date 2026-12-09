@@ -9,6 +9,7 @@ def test_from_env_should_use_local_defaults_when_environment_is_empty() -> None:
     assert settings.db_host == "127.0.0.1"
     assert settings.db_port == 5432
     assert settings.db_name == "report"
+    assert settings.db_ssl is False
     assert settings.aws_endpoint_url == "http://127.0.0.1:5000"
     assert settings.aws_region == "us-east-1"
     assert settings.topic_arn is None
@@ -85,3 +86,22 @@ def test_from_env_should_raise_when_ttl_is_out_of_range(value: str) -> None:
 @pytest.mark.parametrize("value", ["1", "604800"])
 def test_from_env_should_accept_ttl_at_range_boundaries(value: str) -> None:
     assert Settings.from_env({"REPORT_URL_TTL_SECONDS": value}).url_ttl_seconds == int(value)
+
+
+@pytest.mark.parametrize("value", ["true", "TRUE", " 1 ", "yes"])
+def test_from_env_should_enable_db_ssl_when_value_is_true(value: str) -> None:
+    assert Settings.from_env({"REPORT_DB_SSL": value}).db_ssl is True
+
+
+@pytest.mark.parametrize("value", ["false", "0", "No"])
+def test_from_env_should_disable_db_ssl_when_value_is_false(value: str) -> None:
+    assert Settings.from_env({"REPORT_DB_SSL": value}).db_ssl is False
+
+
+def test_from_env_should_use_default_when_db_ssl_is_blank() -> None:
+    assert Settings.from_env({"REPORT_DB_SSL": " "}).db_ssl is False
+
+
+def test_from_env_should_raise_when_db_ssl_is_not_a_boolean() -> None:
+    with pytest.raises(ConfigurationError, match="REPORT_DB_SSL"):
+        Settings.from_env({"REPORT_DB_SSL": "maybe"})

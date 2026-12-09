@@ -1,9 +1,11 @@
+import ssl
+
 import pytest
 from pg8000.dbapi import InterfaceError
 from unit_support import FakeConnection
 
 from report.config import Settings
-from report.db import DatabaseSession, transaction
+from report.db import DatabaseSession, connect, transaction
 
 
 def test_transaction_should_commit_and_close_cursor_when_block_succeeds() -> None:
@@ -74,3 +76,21 @@ def test_discard_if_broken_should_do_nothing_when_no_connection_was_opened() -> 
     session.discard_if_broken()
 
     assert session._connection is None
+
+
+def test_connect_should_pass_ssl_context_when_db_ssl_is_enabled(monkeypatch: pytest.MonkeyPatch) -> None:
+    captured: dict = {}
+    monkeypatch.setattr("report.db.pg8000.dbapi.connect", lambda **kwargs: captured.update(kwargs))
+
+    connect(Settings.from_env({"REPORT_DB_SSL": "true"}))
+
+    assert isinstance(captured["ssl_context"], ssl.SSLContext)
+
+
+def test_connect_should_not_pass_ssl_context_when_db_ssl_is_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
+    captured: dict = {}
+    monkeypatch.setattr("report.db.pg8000.dbapi.connect", lambda **kwargs: captured.update(kwargs))
+
+    connect(Settings.from_env({}))
+
+    assert captured["ssl_context"] is None

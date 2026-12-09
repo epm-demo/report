@@ -1,4 +1,5 @@
 import logging
+import ssl
 from collections.abc import Iterator
 from contextlib import contextmanager
 
@@ -14,6 +15,7 @@ class DatabaseError(RuntimeError):
 
 
 def connect(settings: Settings) -> pg8000.dbapi.Connection:
+    ssl_context = ssl.create_default_context() if settings.db_ssl else None
     try:
         return pg8000.dbapi.connect(
             host=settings.db_host,
@@ -21,6 +23,7 @@ def connect(settings: Settings) -> pg8000.dbapi.Connection:
             database=settings.db_name,
             user=settings.db_user,
             password=settings.db_password,
+            ssl_context=ssl_context,
         )
     except (pg8000.dbapi.Error, OSError) as error:
         raise DatabaseError(f"cannot connect to {settings.db_host}:{settings.db_port}/{settings.db_name}") from error

@@ -5,6 +5,8 @@ from dataclasses import dataclass
 MIN_URL_TTL_SECONDS = 1
 MAX_URL_TTL_SECONDS = 604_800
 DEFAULT_ENDPOINT_URL = "http://127.0.0.1:5000"
+TRUE_VALUES = frozenset({"true", "1", "yes"})
+FALSE_VALUES = frozenset({"false", "0", "no"})
 
 
 class ConfigurationError(ValueError):
@@ -26,6 +28,18 @@ def _read_int(
     return value
 
 
+def _read_bool(environ: Mapping[str, str], name: str, default: bool) -> bool:
+    raw = environ.get(name)
+    if raw is None or raw.strip() == "":
+        return default
+    normalized = raw.strip().lower()
+    if normalized in TRUE_VALUES:
+        return True
+    if normalized in FALSE_VALUES:
+        return False
+    raise ConfigurationError(f"{name} must be true or false, got {raw!r}")
+
+
 def _read_optional(environ: Mapping[str, str], name: str, default: str | None = None) -> str | None:
     value = environ.get(name, default or "").strip()
     return value or None
@@ -38,6 +52,7 @@ class Settings:
     db_name: str
     db_user: str
     db_password: str
+    db_ssl: bool
     aws_endpoint_url: str | None
     aws_region: str
     topic_arn: str | None
@@ -55,6 +70,7 @@ class Settings:
             db_name=environ.get("REPORT_DB_NAME", "report"),
             db_user=environ.get("REPORT_DB_USER", "report"),
             db_password=environ.get("REPORT_DB_PASSWORD", "report"),
+            db_ssl=_read_bool(environ, "REPORT_DB_SSL", False),
             aws_endpoint_url=_read_optional(environ, "REPORT_AWS_ENDPOINT_URL", DEFAULT_ENDPOINT_URL),
             aws_region=environ.get("REPORT_AWS_REGION", "us-east-1"),
             topic_arn=_read_optional(environ, "REPORT_TOPIC_ARN"),
