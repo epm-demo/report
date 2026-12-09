@@ -1,0 +1,68 @@
+import os
+from collections.abc import Mapping
+from dataclasses import dataclass
+
+MIN_URL_TTL_SECONDS = 1
+MAX_URL_TTL_SECONDS = 604_800
+DEFAULT_ENDPOINT_URL = "http://127.0.0.1:5000"
+
+
+class ConfigurationError(ValueError):
+    pass
+
+
+def _read_int(
+    environ: Mapping[str, str], name: str, default: int, minimum: int | None = None, maximum: int | None = None
+) -> int:
+    raw = environ.get(name)
+    if raw is None or raw.strip() == "":
+        return default
+    try:
+        value = int(raw)
+    except ValueError as error:
+        raise ConfigurationError(f"{name} must be an integer, got {raw!r}") from error
+    if (minimum is not None and value < minimum) or (maximum is not None and value > maximum):
+        raise ConfigurationError(f"{name} must be between {minimum} and {maximum}, got {value}")
+    return value
+
+
+def _read_optional(environ: Mapping[str, str], name: str, default: str | None = None) -> str | None:
+    value = environ.get(name, default or "").strip()
+    return value or None
+
+
+@dataclass(frozen=True)
+class Settings:
+    db_host: str
+    db_port: int
+    db_name: str
+    db_user: str
+    db_password: str
+    aws_endpoint_url: str | None
+    aws_region: str
+    topic_arn: str | None
+    topic_name: str
+    queue_name: str
+    bucket: str
+    url_ttl_seconds: int
+    log_level: str
+
+    @classmethod
+    def from_env(cls, environ: Mapping[str, str] = os.environ) -> "Settings":
+        return cls(
+            db_host=environ.get("REPORT_DB_HOST", "127.0.0.1"),
+            db_port=_read_int(environ, "REPORT_DB_PORT", 5432),
+            db_name=environ.get("REPORT_DB_NAME", "report"),
+            db_user=environ.get("REPORT_DB_USER", "report"),
+            db_password=environ.get("REPORT_DB_PASSWORD", "report"),
+            aws_endpoint_url=_read_optional(environ, "REPORT_AWS_ENDPOINT_URL", DEFAULT_ENDPOINT_URL),
+            aws_region=environ.get("REPORT_AWS_REGION", "us-east-1"),
+            topic_arn=_read_optional(environ, "REPORT_TOPIC_ARN"),
+            topic_name=environ.get("REPORT_TOPIC_NAME", "events"),
+            queue_name=environ.get("REPORT_QUEUE_NAME", "report"),
+            bucket=environ.get("REPORT_BUCKET", "reports"),
+            url_ttl_seconds=_read_int(
+                environ, "REPORT_URL_TTL_SECONDS", 3600, MIN_URL_TTL_SECONDS, MAX_URL_TTL_SECONDS
+            ),
+            log_level=environ.get("REPORT_LOG_LEVEL", "INFO"),
+        )
