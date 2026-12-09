@@ -37,7 +37,13 @@ select = ["E", "F", "I", "B", "UP", "SIM"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+addopts = ["--strict-markers"]
 markers = ["integration: needs PostgreSQL and the SNS/SQS emulator from the local stack"]
 
 [tool.coverage.run]
 source = ["report"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+fail_under = 90

@@ -1,0 +1,44 @@
+import json
+import logging
+import sys
+
+from report.log_events import LogEvent
+from report.logging_setup import JsonFormatter, log_extra
+
+
+def make_record(message: str, **extra) -> logging.LogRecord:
+    record = logging.LogRecord("report.test", logging.INFO, __file__, 1, message, None, None)
+    for key, value in extra.items():
+        setattr(record, key, value)
+    return record
+
+
+def test_format_should_emit_json_with_event_code_and_fields() -> None:
+    record = make_record("hello", **log_extra(LogEvent.EVENT_RECEIVED, eventId="e-1", count=2))
+
+    document = json.loads(JsonFormatter().format(record))
+
+    assert document["message"] == "hello"
+    assert document["level"] == "INFO"
+    assert document["logger"] == "report.test"
+    assert document["event"] == "EVENT_RECEIVED"
+    assert document["eventId"] == "e-1"
+    assert document["count"] == 2
+
+
+def test_format_should_omit_event_when_record_has_none() -> None:
+    document = json.loads(JsonFormatter().format(make_record("plain")))
+
+    assert "event" not in document
+
+
+def test_format_should_include_exception_text_when_exc_info_present() -> None:
+    try:
+        raise ValueError("bad value")
+    except ValueError:
+        record = make_record("failed")
+        record.exc_info = sys.exc_info()
+
+    document = json.loads(JsonFormatter().format(record))
+
+    assert "ValueError: bad value" in document["exception"]
