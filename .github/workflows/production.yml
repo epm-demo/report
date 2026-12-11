@@ -1,3 +1,6 @@
+# Production releases are manual from main: every push to main runs the build,
+# and the deploy job runs only from "Run workflow" on main. It needs a `production`
+# GitHub environment with AWS_DEPLOY_ROLE_ARN, AWS_REGION and LAMBDA_FUNCTION_NAME variables.
 name: Production
 
 on:
@@ -17,7 +20,7 @@ jobs:
 
   deploy:
     name: Deploy to production
-    if: github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: build
     uses: ./.github/workflows/deploy.yml
     with:

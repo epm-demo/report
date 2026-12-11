@@ -13,7 +13,7 @@ def make_record(message: str, **extra) -> logging.LogRecord:
     return record
 
 
-def test_format_should_emit_json_with_event_code_and_fields() -> None:
+def test_format_should_emit_json_with_event_code_and_fields_when_extra_is_given() -> None:
     record = make_record("hello", **log_extra(LogEvent.EVENT_RECEIVED, eventId="e-1", count=2))
 
     document = json.loads(JsonFormatter().format(record))
@@ -26,7 +26,7 @@ def test_format_should_emit_json_with_event_code_and_fields() -> None:
     assert document["count"] == 2
 
 
-def test_format_should_omit_event_when_record_has_none() -> None:
+def test_format_should_omit_event_when_record_has_no_event_code() -> None:
     document = json.loads(JsonFormatter().format(make_record("plain")))
 
     assert "event" not in document

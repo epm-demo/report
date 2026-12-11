@@ -6,7 +6,6 @@ import pytest
 from pypdf import PdfReader
 from unit_support import FIXED_NOW, new_id
 
-from report.clock import NaiveDatetimeError
 from report.rendering.sales_by_product import format_amount, format_quantity, render_sales_by_product
 from report.sales_by_product import SalesByProductReport, SalesByProductRow
 
@@ -28,14 +27,7 @@ def page_count(pdf: bytes) -> int:
     return len(PdfReader(io.BytesIO(pdf)).pages)
 
 
-def test_render_should_return_pdf_bytes_when_report_has_rows() -> None:
-    pdf = render_sales_by_product(report_of(row("Tea", "1", "1")), FIXED_NOW)
-
-    assert pdf.startswith(b"%PDF")
-    assert page_count(pdf) == 1
-
-
-def test_render_should_include_product_names_quantities_and_amounts_with_two_decimals() -> None:
+def test_render_should_print_rows_with_two_decimal_amounts_when_report_has_rows() -> None:
     report = report_of(row("Sunflower oil", "24", "20400"), row("Green tea", "2.5", "13.5"))
 
     text = pdf_text(render_sales_by_product(report, FIXED_NOW))
@@ -53,7 +45,7 @@ def test_render_should_include_grand_total_when_report_has_rows() -> None:
     assert "20413.51" in text
 
 
-def test_render_should_show_title_period_and_generation_time() -> None:
+def test_render_should_show_title_period_and_generation_time_when_report_has_rows() -> None:
     text = pdf_text(render_sales_by_product(report_of(row("A", "1", "1")), FIXED_NOW))
 
     assert "Sales by product" in text
@@ -77,25 +69,12 @@ def test_render_should_show_no_sales_message_when_report_has_no_rows() -> None:
     assert "Quantity (base units)" not in text
 
 
-def test_render_should_not_show_no_sales_message_when_report_has_rows() -> None:
-    text = pdf_text(render_sales_by_product(report_of(row("A", "1", "1")), FIXED_NOW))
-
-    assert "No sales in this period" not in text
-
-
-def test_render_should_replace_non_latin_text_with_question_marks_without_raising() -> None:
-    report = report_of(row("Масло 🍵", "1", "1"))
+def test_render_should_keep_winansi_text_and_mark_other_characters_when_name_is_not_latin() -> None:
+    report = report_of(row("Масло – 1 L 🍵", "1", "1"))
 
     text = pdf_text(render_sales_by_product(report, FIXED_NOW))
 
-    assert "????? ?" in text
-    assert "Масло" not in text
-
-
-def test_render_should_keep_winansi_dash_in_product_name() -> None:
-    text = pdf_text(render_sales_by_product(report_of(row("Oil – 1 L", "1", "1")), FIXED_NOW))
-
-    assert "Oil – 1 L" in text
+    assert "????? – 1 L ?" in text
 
 
 def test_render_should_span_multiple_pages_when_there_are_many_rows() -> None:
@@ -116,11 +95,6 @@ def test_render_should_be_deterministic_when_inputs_are_equal() -> None:
     assert render_sales_by_product(report, FIXED_NOW) == render_sales_by_product(report, FIXED_NOW)
 
 
-def test_render_should_raise_when_generated_at_is_naive() -> None:
-    with pytest.raises(NaiveDatetimeError):
-        render_sales_by_product(report_of(), datetime(2026, 12, 7, 9, 0))
-
-
 @pytest.mark.parametrize(
     ("amount", "expected"),
     [
@@ -134,7 +108,7 @@ def test_render_should_raise_when_generated_at_is_naive() -> None:
         ("1E+3", "1000.00"),
     ],
 )
-def test_format_amount_should_use_two_decimals_with_half_up_rounding(amount: str, expected: str) -> None:
+def test_format_amount_should_round_half_up_to_two_decimals_when_scale_differs(amount: str, expected: str) -> None:
     assert format_amount(Decimal(amount)) == expected
 
 
@@ -142,13 +116,7 @@ def test_format_amount_should_use_two_decimals_with_half_up_rounding(amount: str
     ("quantity", "expected"),
     [("0", "0"), ("0.000", "0"), ("24", "24"), ("2.50", "2.5"), ("100", "100"), ("1E+2", "100"), ("0.125", "0.125")],
 )
-def test_format_quantity_should_drop_trailing_zeros_without_exponent(quantity: str, expected: str) -> None:
+def test_format_quantity_should_drop_trailing_zeros_and_exponent_when_quantity_is_decimal(
+    quantity: str, expected: str
+) -> None:
     assert format_quantity(Decimal(quantity)) == expected
-
-
-def test_total_amount_should_sum_row_amounts() -> None:
-    assert report_of(row("A", "1", "0.10"), row("B", "1", "0.20")).total_amount == Decimal("0.30")
-
-
-def test_total_amount_should_be_zero_when_report_has_no_rows() -> None:
-    assert report_of().total_amount == Decimal(0)

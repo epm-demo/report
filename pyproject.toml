@@ -17,6 +17,7 @@ dev = [
     "ruff==0.17.6",
     "pypdf==7.3.1",
     "requests==2.34.2",
+    "testcontainers==4.15.0",
 ]
 
 [build-system]
@@ -38,7 +39,7 @@ select = ["E", "F", "I", "B", "UP", "SIM"]
 testpaths = ["tests"]
 pythonpath = ["src"]
 addopts = ["--strict-markers"]
-markers = ["integration: needs PostgreSQL and the SNS/SQS emulator from the local stack"]
+markers = ["integration: needs Docker; testcontainers starts PostgreSQL and the SNS/SQS emulator"]
 
 [tool.coverage.run]
 source = ["report"]

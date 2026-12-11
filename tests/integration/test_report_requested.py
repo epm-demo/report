@@ -79,7 +79,7 @@ def test_report_requested_should_report_no_failure_when_report_is_built(delivere
     assert delivered_request.result == {"batchItemFailures": []}
 
 
-def test_report_requested_should_store_pdf_under_request_key(
+def test_report_requested_should_store_pdf_under_request_key_when_report_is_built(
     delivered_request: DeliveredRequest, s3_client: Any, bucket: str
 ) -> None:
     stored = s3_client.head_object(Bucket=bucket, Key=f"reports/{delivered_request.request_id}.pdf")
@@ -87,7 +87,7 @@ def test_report_requested_should_store_pdf_under_request_key(
     assert stored["ContentType"] == "application/pdf"
 
 
-def test_report_requested_should_publish_pdf_with_totals_readable_through_download_url(
+def test_report_requested_should_publish_url_to_pdf_with_totals_when_report_is_built(
     report_ready: ReceivedEvent,
 ) -> None:
     response = requests.get(report_ready.envelope["payload"]["downloadUrl"], timeout=10)
@@ -99,11 +99,13 @@ def test_report_requested_should_publish_pdf_with_totals_readable_through_downlo
     assert "Total 26001.50" in text
 
 
-def test_report_requested_should_publish_report_ready_with_event_type_attribute(report_ready: ReceivedEvent) -> None:
+def test_report_requested_should_publish_report_ready_with_event_type_attribute_when_report_is_built(
+    report_ready: ReceivedEvent,
+) -> None:
     assert (report_ready.event_type_attribute, report_ready.envelope["eventType"]) == (REPORT_READY, REPORT_READY)
 
 
-def test_report_requested_should_publish_report_ready_with_every_payload_field(
+def test_report_requested_should_publish_report_ready_with_every_payload_field_when_report_is_built(
     report_ready: ReceivedEvent, delivered_request: DeliveredRequest
 ) -> None:
     payload = report_ready.envelope["payload"]
@@ -117,7 +119,7 @@ def test_report_requested_should_publish_report_ready_with_every_payload_field(
     assert f"reports/{delivered_request.request_id}.pdf" in payload["downloadUrl"]
 
 
-def test_report_requested_should_set_expiry_about_one_hour_ahead(
+def test_report_requested_should_set_expiry_about_one_hour_ahead_when_ttl_is_default(
     report_ready: ReceivedEvent, delivered_request: DeliveredRequest
 ) -> None:
     expires_at = datetime.strptime(report_ready.envelope["payload"]["expiresAt"], "%Y-%m-%dT%H:%M:%SZ").replace(

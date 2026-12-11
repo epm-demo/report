@@ -1,14 +1,23 @@
 import json
 import logging
-import os
 import uuid
 from collections.abc import Iterator
 from typing import Any
 
 import pg8000.dbapi
 import pytest
-from botocore.exceptions import ClientError
+from testcontainers.community.postgres import PostgresContainer
+from testcontainers.core.container import DockerContainer
 
+from integration.containers import (
+    POSTGRES_PORT,
+    REPORT_DB_NAME,
+    REPORT_DB_PASSWORD,
+    REPORT_DB_USER,
+    moto_endpoint,
+    running_moto,
+    running_postgres,
+)
 from integration.support import REPORT_READY, Deliver, ReportReadyInbox, execute, sqs_event
 from report import handler
 from report.aws import build_s3_client, build_sns_client, build_sqs_client
@@ -17,18 +26,37 @@ from report.db import connect
 from report.handler import Dependencies, build_dependencies, process_batch
 from report.migrations import migrate
 
-BUCKET_ALREADY_EXISTS = {"BucketAlreadyOwnedByYou", "BucketAlreadyExists"}
-
-
-@pytest.fixture(scope="session", autouse=True)
-def aws_credentials() -> None:
-    os.environ.setdefault("AWS_ACCESS_KEY_ID", "test")
-    os.environ.setdefault("AWS_SECRET_ACCESS_KEY", "test")
+AWS_REGION = "us-east-1"
+AWS_TEST_CREDENTIAL = "test"
 
 
 @pytest.fixture(scope="session")
-def settings() -> Settings:
-    return Settings.from_env()
+def postgres() -> Iterator[PostgresContainer]:
+    with running_postgres() as container:
+        yield container
+
+
+@pytest.fixture(scope="session")
+def moto() -> Iterator[DockerContainer]:
+    with running_moto() as container:
+        yield container
+
+
+@pytest.fixture(scope="session")
+def settings(postgres: PostgresContainer, moto: DockerContainer) -> Iterator[Settings]:
+    with pytest.MonkeyPatch.context() as environment:
+        environment.setenv("REPORT_DB_HOST", postgres.get_container_host_ip())
+        environment.setenv("REPORT_DB_PORT", str(postgres.get_exposed_port(POSTGRES_PORT)))
+        environment.setenv("REPORT_DB_NAME", REPORT_DB_NAME)
+        environment.setenv("REPORT_DB_USER", REPORT_DB_USER)
+        environment.setenv("REPORT_DB_PASSWORD", REPORT_DB_PASSWORD)
+        environment.setenv("REPORT_DB_SSL", "false")
+        environment.setenv("REPORT_AWS_ENDPOINT_URL", moto_endpoint(moto))
+        environment.setenv("REPORT_AWS_REGION", AWS_REGION)
+        environment.delenv("REPORT_TOPIC_ARN", raising=False)
+        environment.setenv("AWS_ACCESS_KEY_ID", AWS_TEST_CREDENTIAL)
+        environment.setenv("AWS_SECRET_ACCESS_KEY", AWS_TEST_CREDENTIAL)
+        yield Settings.from_env()
 
 
 @pytest.fixture(scope="session")
@@ -70,11 +98,7 @@ def topic_arn(settings: Settings) -> str:
 
 @pytest.fixture(scope="session")
 def bucket(settings: Settings, s3_client: Any) -> str:
-    try:
-        s3_client.create_bucket(Bucket=settings.bucket)
-    except ClientError as error:
-        if error.response["Error"]["Code"] not in BUCKET_ALREADY_EXISTS:
-            raise
+    s3_client.create_bucket(Bucket=settings.bucket)
     return settings.bucket
 
 

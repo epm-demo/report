@@ -10,7 +10,7 @@ from report.clock import utc_now
 from report.config import Settings
 from report.consumers import ConsumerContext, dispatch
 from report.db import DatabaseSession
-from report.envelope import parse_envelope
+from report.envelope import MalformedEventError, parse_envelope
 from report.log_events import LogEvent
 from report.logging_setup import configure_logging, log_extra
 from report.migrations import migrate
@@ -70,7 +70,7 @@ def process_batch(event: Mapping[str, Any], deps: Dependencies) -> dict[str, lis
             {"itemIdentifier": record["messageId"]} for record in records if not _try_process(record, context, deps)
         ]
     logger.info(
-        "batch processed",
+        "Batch processed",
         extra=log_extra(LogEvent.BATCH_PROCESSED, total=len(records), failed=len(failures)),
     )
     return {"batchItemFailures": failures}
@@ -79,14 +79,19 @@ def process_batch(event: Mapping[str, Any], deps: Dependencies) -> dict[str, lis
 def _try_process(record: Mapping[str, Any], context: ConsumerContext, deps: Dependencies) -> bool:
     try:
         process_record(record, context)
+        return True
+    except MalformedEventError as error:
+        logger.error(
+            "Message cannot be processed and is left for the dead-letter queue",
+            extra=log_extra(LogEvent.EVENT_UNPROCESSABLE, messageId=record["messageId"], reason=str(error)),
+        )
     except Exception:
         logger.exception(
-            "event processing failed",
+            "Message failed and is left for redelivery",
             extra=log_extra(LogEvent.EVENT_FAILED, messageId=record["messageId"]),
         )
-        deps.database.discard_if_broken()
-        return False
-    return True
+    deps.database.discard_if_broken()
+    return False
 
 
 def lambda_handler(event: Mapping[str, Any], context: Any) -> dict[str, list[dict[str, str]]]:

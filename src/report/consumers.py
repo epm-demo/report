@@ -53,17 +53,15 @@ type Consumer = Callable[[Envelope, ConsumerContext], None]
 def consume_product_changed(envelope: Envelope, context: ConsumerContext) -> None:
     product = parse_product_changed(envelope.payload)
     applied = context.repository.upsert_product(product.product_id, product.name, product.product_version)
-    event = LogEvent.PRODUCT_UPSERTED if applied else LogEvent.PRODUCT_STALE_IGNORED
-    logger.info(
-        "ProductChanged handled",
-        extra=log_extra(
-            event,
-            eventId=str(envelope.event_id),
-            productId=product.product_id,
-            productVersion=product.product_version,
-            stale=not applied,
-        ),
-    )
+    fields = {
+        "eventId": str(envelope.event_id),
+        "productId": product.product_id,
+        "productVersion": product.product_version,
+    }
+    if applied:
+        logger.info("Product stored", extra=log_extra(LogEvent.PRODUCT_UPSERTED, **fields))
+    else:
+        logger.info("Stale ProductChanged ignored", extra=log_extra(LogEvent.PRODUCT_STALE_IGNORED, **fields))
 
 
 def consume_order_accepted(envelope: Envelope, context: ConsumerContext) -> None:
@@ -71,17 +69,11 @@ def consume_order_accepted(envelope: Envelope, context: ConsumerContext) -> None
     stored = context.repository.insert_accepted_order(
         order.order_id, order.client_id, envelope.occurred_at, order.lines
     )
-    event = LogEvent.ORDER_STORED if stored else LogEvent.ORDER_DUPLICATE_IGNORED
-    logger.info(
-        "OrderAccepted handled",
-        extra=log_extra(
-            event,
-            eventId=str(envelope.event_id),
-            orderId=order.order_id,
-            lineCount=len(order.lines),
-            duplicate=not stored,
-        ),
-    )
+    fields = {"eventId": str(envelope.event_id), "orderId": order.order_id, "lineCount": len(order.lines)}
+    if stored:
+        logger.info("Accepted order stored", extra=log_extra(LogEvent.ORDER_STORED, **fields))
+    else:
+        logger.info("Repeated OrderAccepted ignored", extra=log_extra(LogEvent.ORDER_DUPLICATE_IGNORED, **fields))
 
 
 def consume_report_requested(envelope: Envelope, context: ConsumerContext) -> None:
@@ -90,14 +82,14 @@ def consume_report_requested(envelope: Envelope, context: ConsumerContext) -> No
         pipeline = context.find_pipeline(request.report_type)
     except UnknownReportTypeError:
         logger.warning(
-            "unknown report type dropped",
+            "Report request for an unknown report type ignored",
             extra=log_extra(LogEvent.REPORT_TYPE_UNKNOWN, requestId=request.request_id, reportType=request.report_type),
         )
         return
     report = pipeline.fetch(context.connection_provider(), request.client_id, request.period_from, request.period_to)
     pdf = pipeline.render(report, context.clock())
     logger.info(
-        "report built",
+        "Report built",
         extra=log_extra(LogEvent.REPORT_BUILT, requestId=request.request_id, pdfBytes=len(pdf)),
     )
     stored = context.storage.store(request.request_id, pdf)
@@ -119,14 +111,14 @@ def dispatch(envelope: Envelope, context: ConsumerContext) -> None:
     consumer = CONSUMERS.get(envelope.event_type)
     if consumer is None:
         logger.warning(
-            "event type has no consumer, dropped",
+            "Event type has no consumer and is ignored",
             extra=log_extra(
                 LogEvent.EVENT_IGNORED_UNKNOWN_TYPE, eventId=str(envelope.event_id), eventType=envelope.event_type
             ),
         )
         return
     logger.info(
-        "event received",
+        "Event received",
         extra=log_extra(LogEvent.EVENT_RECEIVED, eventId=str(envelope.event_id), eventType=envelope.event_type),
     )
     consumer(envelope, context)

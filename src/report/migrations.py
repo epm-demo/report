@@ -33,9 +33,9 @@ def migrate(connection: pg8000.dbapi.Connection) -> list[str]:
             _apply(cursor, version, script)
             applied_now.append(version)
     for version in applied_now:
-        logger.info("migration applied", extra=log_extra(LogEvent.MIGRATION_APPLIED, version=version))
+        logger.info("Migration applied", extra=log_extra(LogEvent.MIGRATION_APPLIED, version=version))
     if not applied_now:
-        logger.info("schema is up to date", extra=log_extra(LogEvent.MIGRATIONS_UP_TO_DATE))
+        logger.info("Schema is up to date", extra=log_extra(LogEvent.MIGRATIONS_UP_TO_DATE))
     return applied_now
 
 

@@ -71,5 +71,5 @@ class DatabaseSession:
         try:
             self._connection.close()
         except (pg8000.dbapi.Error, OSError):
-            logger.debug("closing a broken connection failed")
+            logger.debug("Closing a broken connection failed")
         self._connection = None

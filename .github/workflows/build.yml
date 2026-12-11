@@ -49,7 +49,7 @@ jobs:
       - name: Run unit tests
         env:
           COVERAGE_FILE: .coverage.unit
-        run: uv run --frozen pytest tests/unit --cov --cov-fail-under=0
+        run: uv run --frozen pytest tests/unit --junitxml=reports/unit.xml --cov --cov-fail-under=0
       - name: Upload unit tests coverage data
         uses: actions/upload-artifact@v7
         with:
@@ -57,30 +57,20 @@ jobs:
           path: .coverage.unit
           include-hidden-files: true
           retention-days: 1
+      - name: Upload unit test reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: unit-test-reports
+          path: reports/
+          if-no-files-found: ignore
+          retention-days: 7
 
   integration-tests:
     name: Integration tests
     needs: lint
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_DB: report
-          POSTGRES_USER: report
-          POSTGRES_PASSWORD: report
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U report -d report"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-      moto:
-        image: motoserver/moto:5.2.7
-        ports:
-          - 5000:5000
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -92,18 +82,10 @@ jobs:
           cache-dependency-glob: uv.lock
       - name: Install dependencies
         run: uv sync --frozen
-      - name: Wait for the SNS/SQS emulator
-        run: curl --silent --fail --retry 30 --retry-delay 2 --retry-connrefused --max-time 5 http://127.0.0.1:5000/moto-api/ > /dev/null
       - name: Run integration tests
         env:
-          REPORT_DB_HOST: 127.0.0.1
-          REPORT_DB_PORT: 5432
-          REPORT_AWS_ENDPOINT_URL: http://127.0.0.1:5000
-          REPORT_AWS_REGION: us-east-1
-          AWS_ACCESS_KEY_ID: test
-          AWS_SECRET_ACCESS_KEY: test
           COVERAGE_FILE: .coverage.integration
-        run: uv run --frozen pytest tests/integration --cov --cov-fail-under=0
+        run: uv run --frozen pytest tests/integration --junitxml=reports/integration.xml --cov --cov-fail-under=0
       - name: Upload integration tests coverage data
         uses: actions/upload-artifact@v7
         with:
@@ -111,6 +93,14 @@ jobs:
           path: .coverage.integration
           include-hidden-files: true
           retention-days: 1
+      - name: Upload integration test reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: integration-test-reports
+          path: reports/
+          if-no-files-found: ignore
+          retention-days: 7
 
   coverage:
     name: Coverage
@@ -140,6 +130,7 @@ jobs:
           uv run --frozen coverage html --fail-under=0
           uv run --frozen coverage xml --fail-under=0
       - name: Show coverage totals
+        if: success() || failure()
         run: |
           {
             echo "## Coverage (unit + integration tests)"
@@ -160,7 +151,7 @@ jobs:
 
   package:
     name: Package
-    needs: [unit-tests, integration-tests]
+    needs: [coverage]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -180,21 +171,8 @@ jobs:
             <(uv export --frozen --no-dev --no-hashes --no-emit-project --no-header --format requirements-txt | grep -v '^#')
       - name: Build the Lambda zip
         run: bash scripts/build_zip.sh
-
-  zip:
-    name: Lambda zip
-    if: inputs.build-zip
-    needs: [coverage, package]
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version-file: .python-version
-      - name: Build the Lambda zip
-        run: bash scripts/build_zip.sh
       - name: Upload Lambda zip
+        if: inputs.build-zip
         uses: actions/upload-artifact@v7
         with:
           name: report-lambda

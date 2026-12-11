@@ -67,7 +67,7 @@ def dataset(deliver: Deliver) -> SalesDataset:
     return data
 
 
-def test_sales_by_product_should_sum_quantity_times_coefficient_as_base_quantity(
+def test_sales_by_product_should_sum_quantity_times_coefficient_as_base_quantity_when_units_differ(
     dataset: SalesDataset, run_report: RunReport
 ) -> None:
     report = run_report(dataset.client_id)
@@ -79,7 +79,7 @@ def test_sales_by_product_should_sum_quantity_times_coefficient_as_base_quantity
     }
 
 
-def test_sales_by_product_should_sum_quantity_times_unit_price_as_amount(
+def test_sales_by_product_should_sum_quantity_times_unit_price_as_amount_when_client_has_sales(
     dataset: SalesDataset, run_report: RunReport
 ) -> None:
     report = run_report(dataset.client_id)
@@ -91,13 +91,17 @@ def test_sales_by_product_should_sum_quantity_times_unit_price_as_amount(
     }
 
 
-def test_sales_by_product_should_order_rows_by_amount_descending(dataset: SalesDataset, run_report: RunReport) -> None:
+def test_sales_by_product_should_order_rows_by_amount_descending_when_client_has_sales(
+    dataset: SalesDataset, run_report: RunReport
+) -> None:
     report = run_report(dataset.client_id)
 
     assert [row.product_id for row in report.rows] == [dataset.oil_id, dataset.buckwheat_id, dataset.unnamed_id]
 
 
-def test_sales_by_product_should_total_amount_across_rows(dataset: SalesDataset, run_report: RunReport) -> None:
+def test_sales_by_product_should_total_amount_across_rows_when_client_has_sales(
+    dataset: SalesDataset, run_report: RunReport
+) -> None:
     report = run_report(dataset.client_id)
 
     assert report.total_amount == Decimal("26402.50")
@@ -134,7 +138,7 @@ def test_sales_by_product_should_exclude_orders_when_client_differs(
         pytest.param("2026-11-01T05:59:59+06:00", False, id="offset-instant-before-utc-from"),
     ],
 )
-def test_sales_by_product_should_read_period_as_inclusive_utc_days(
+def test_sales_by_product_should_include_sale_only_when_it_falls_in_inclusive_utc_days(
     deliver: Deliver, run_report: RunReport, occurred_at: str, is_included: bool
 ) -> None:
     client_id = new_id()

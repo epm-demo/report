@@ -28,7 +28,7 @@ jobs:
           aws-region: ${{ vars.AWS_REGION }}
       - name: Update Lambda function code
         env:
-          FUNCTION_NAME: ${{ vars.REPORT_LAMBDA_FUNCTION_NAME }}
+          FUNCTION_NAME: ${{ vars.LAMBDA_FUNCTION_NAME }}
         run: |
           aws lambda update-function-code \
             --function-name "$FUNCTION_NAME" \
@@ -36,5 +36,5 @@ jobs:
             --publish
       - name: Wait for the update to finish
         env:
-          FUNCTION_NAME: ${{ vars.REPORT_LAMBDA_FUNCTION_NAME }}
+          FUNCTION_NAME: ${{ vars.LAMBDA_FUNCTION_NAME }}
         run: aws lambda wait function-updated --function-name "$FUNCTION_NAME"

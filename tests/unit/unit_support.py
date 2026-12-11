@@ -2,7 +2,6 @@ import json
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime
-from decimal import Decimal
 from typing import Any
 
 from report.orders import OrderLine
@@ -63,8 +62,8 @@ def report_payload(**overrides: Any) -> dict[str, Any]:
     }
 
 
-def record(body: str, message_id: str | None = None) -> dict[str, Any]:
-    return {"messageId": message_id or new_id(), "body": body}
+def record(body: Any) -> dict[str, Any]:
+    return {"messageId": new_id(), "body": body}
 
 
 class FakeRepository:
@@ -113,7 +112,7 @@ class FakeS3:
     def put_object(self, **kwargs: Any) -> None:
         self.put_calls.append(kwargs)
 
-    def generate_presigned_url(self, operation: str, Params: dict[str, Any], ExpiresIn: int) -> str:  # noqa: N803
+    def generate_presigned_url(self, operation: str, Params: dict[str, Any], ExpiresIn: int) -> str:
         self.presign_calls.append((operation, Params, ExpiresIn))
         return PRESIGNED_URL
 
@@ -134,60 +133,13 @@ class FakeSns:
         self.publish_calls.append(kwargs)
 
 
-class FakeCursor:
-    def __init__(self, rowcounts: Sequence[int], rows: Sequence[tuple[Any, ...]]) -> None:
-        self._rowcounts = list(rowcounts)
-        self._rows = list(rows)
-        self.rowcount = -1
-        self.executed: list[tuple[str, tuple[Any, ...]]] = []
-        self.closed = False
-
-    def execute(self, sql: str, params: tuple[Any, ...] = ()) -> None:
-        self.executed.append((sql, params))
-        if self._rowcounts:
-            self.rowcount = self._rowcounts.pop(0)
-
-    def fetchall(self) -> list[tuple[Any, ...]]:
-        return self._rows
-
-    def close(self) -> None:
-        self.closed = True
-
-
-class FakeConnection:
-    def __init__(self, rowcounts: Sequence[int] = (), rows: Sequence[tuple[Any, ...]] = ()) -> None:
-        self.cursor_instance = FakeCursor(rowcounts, rows)
-        self.commits = 0
-        self.rollbacks = 0
-
-    def cursor(self) -> FakeCursor:
-        return self.cursor_instance
-
-    def commit(self) -> None:
-        self.commits += 1
-
-    def rollback(self) -> None:
-        self.rollbacks += 1
-
-
 class FakeDatabase:
-    def __init__(self, connection: FakeConnection | None = None) -> None:
-        self.connection = connection or FakeConnection()
+    def __init__(self) -> None:
+        self.connection = object()
         self.discard_calls = 0
 
-    def __call__(self) -> FakeConnection:
+    def __call__(self) -> object:
         return self.connection
 
     def discard_if_broken(self) -> None:
         self.discard_calls += 1
-
-
-def order_line(**overrides: Any) -> OrderLine:
-    values: dict[str, Any] = {
-        "product_id": new_id(),
-        "unit_name": "box",
-        "coefficient": Decimal(12),
-        "quantity": Decimal(2),
-        "unit_price": Decimal("10200.00"),
-    }
-    return OrderLine(**{**values, **overrides})

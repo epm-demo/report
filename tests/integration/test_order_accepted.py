@@ -9,7 +9,7 @@ from integration.support import Deliver, fetch_all, new_id, order_accepted, orde
 pytestmark = pytest.mark.integration
 
 
-def test_order_accepted_should_store_sale_time_from_occurred_at_in_utc(
+def test_order_accepted_should_store_sale_time_in_utc_when_occurred_at_has_offset(
     deliver: Deliver, db: pg8000.dbapi.Connection
 ) -> None:
     order_id = new_id()
@@ -30,7 +30,9 @@ def test_order_accepted_should_store_client_when_order_is_new(deliver: Deliver, 
     assert rows == [(client_id,)]
 
 
-def test_order_accepted_should_store_lines_in_payload_order(deliver: Deliver, db: pg8000.dbapi.Connection) -> None:
+def test_order_accepted_should_store_lines_in_payload_order_when_order_is_new(
+    deliver: Deliver, db: pg8000.dbapi.Connection
+) -> None:
     order_id, oil_id, buckwheat_id = new_id(), new_id(), new_id()
     lines = [
         order_line(oil_id, "2", "10200.00", coefficient="12", unit_name="box"),
@@ -78,3 +80,15 @@ def test_order_accepted_should_report_no_failure_when_order_id_is_redelivered(de
     result = deliver(event)
 
     assert result == {"batchItemFailures": []}
+
+
+def test_order_accepted_should_store_nothing_when_a_line_is_rejected_by_the_database(
+    deliver: Deliver, db: pg8000.dbapi.Connection
+) -> None:
+    order_id = new_id()
+    lines = [order_line(new_id(), "1", "10.00"), order_line(new_id(), "1", "10.00", unit_name="box\x00")]
+
+    result = deliver(order_accepted(order_id, new_id(), lines, "2026-11-15T09:30:00Z"))
+
+    assert len(result["batchItemFailures"]) == 1
+    assert fetch_all(db, "SELECT order_id FROM orders WHERE order_id = %s::uuid", (order_id,)) == []
