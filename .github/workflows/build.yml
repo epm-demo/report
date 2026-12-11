@@ -1,0 +1,180 @@
+name: Build
+
+on:
+  workflow_call:
+    inputs:
+      build-zip:
+        description: Build and upload the Lambda zip after the checks pass
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version-file: .python-version
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - name: Install dependencies
+        run: uv sync --frozen
+      - name: Check lint rules
+        run: uv run --frozen ruff check
+      - name: Check formatting
+        run: uv run --frozen ruff format --check
+
+  unit-tests:
+    name: Unit tests
+    needs: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version-file: .python-version
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - name: Install dependencies
+        run: uv sync --frozen
+      - name: Run unit tests
+        env:
+          COVERAGE_FILE: .coverage.unit
+        run: uv run --frozen pytest tests/unit --junitxml=reports/unit.xml --cov --cov-fail-under=0
+      - name: Upload unit tests coverage data
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-unit
+          path: .coverage.unit
+          include-hidden-files: true
+          retention-days: 1
+      - name: Upload unit test reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: unit-test-reports
+          path: reports/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  integration-tests:
+    name: Integration tests
+    needs: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version-file: .python-version
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - name: Install dependencies
+        run: uv sync --frozen
+      - name: Run integration tests
+        env:
+          COVERAGE_FILE: .coverage.integration
+        run: uv run --frozen pytest tests/integration --junitxml=reports/integration.xml --cov --cov-fail-under=0
+      - name: Upload integration tests coverage data
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-integration
+          path: .coverage.integration
+          include-hidden-files: true
+          retention-days: 1
+      - name: Upload integration test reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: integration-test-reports
+          path: reports/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  coverage:
+    name: Coverage
+    needs: [unit-tests, integration-tests]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version-file: .python-version
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - name: Install dependencies
+        run: uv sync --frozen
+      - name: Download coverage data
+        uses: actions/download-artifact@v8
+        with:
+          pattern: coverage-*
+          merge-multiple: true
+      - name: Combine coverage data
+        run: uv run --frozen coverage combine
+      - name: Build coverage reports
+        run: |
+          uv run --frozen coverage html --fail-under=0
+          uv run --frozen coverage xml --fail-under=0
+      - name: Show coverage totals
+        if: success() || failure()
+        run: |
+          {
+            echo "## Coverage (unit + integration tests)"
+            echo
+            uv run --frozen coverage report --format=markdown --fail-under=0
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify coverage threshold
+        run: uv run --frozen coverage report --fail-under=90
+      - name: Upload coverage report
+        if: success() || failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-report
+          path: |
+            htmlcov/
+            coverage.xml
+          retention-days: 7
+
+  package:
+    name: Package
+    needs: [coverage]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version-file: .python-version
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - name: Install dependencies
+        run: uv sync --frozen
+      - name: Check requirements.txt matches the lock file
+        run: |
+          diff <(grep -v '^#' requirements.txt) \
+            <(uv export --frozen --no-dev --no-hashes --no-emit-project --no-header --format requirements-txt | grep -v '^#')
+      - name: Build the Lambda zip
+        run: bash scripts/build_zip.sh
+      - name: Upload Lambda zip
+        if: inputs.build-zip
+        uses: actions/upload-artifact@v7
+        with:
+          name: report-lambda
+          path: dist/report-lambda.zip
+          retention-days: 1

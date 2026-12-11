@@ -1,0 +1,50 @@
+[project]
+name = "report"
+version = "0.1.0"
+description = "Report service: SQS-triggered AWS Lambda producing PDF sales reports"
+readme = "README.md"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "pg8000==1.31.8",
+    "boto3==1.44.21",
+    "pdfme==0.5.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest==9.2.0",
+    "pytest-cov==7.1.0",
+    "ruff==0.17.6",
+    "pypdf==7.3.1",
+    "requests==2.34.2",
+    "testcontainers==4.15.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/report"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = ["--strict-markers"]
+markers = ["integration: needs Docker; testcontainers starts PostgreSQL and the SNS/SQS emulator"]
+
+[tool.coverage.run]
+source = ["report"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+fail_under = 90
