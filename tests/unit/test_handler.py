@@ -1,3 +1,7 @@
+import json
+import logging
+import re
+
 import pytest
 from unit_support import (
     FakeDatabase,
@@ -11,6 +15,7 @@ from unit_support import (
 )
 
 from report.handler import Dependencies, process_batch
+from report.logging_setup import JsonFormatter
 
 
 @pytest.fixture
@@ -95,3 +100,47 @@ def test_process_batch_should_check_connection_health_before_batch_and_after_eac
     process_batch({"Records": records}, deps)
 
     assert database.discard_calls == 1 + 2
+
+
+TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736"
+
+
+class JsonLines(logging.Handler):
+    def __init__(self) -> None:
+        super().__init__()
+        self.setFormatter(JsonFormatter())
+        self.documents: list[dict] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self.documents.append(json.loads(self.format(record)))
+
+
+@pytest.fixture
+def json_lines():
+    handler = JsonLines()
+    logging.getLogger().addHandler(handler)
+    yield handler.documents
+    logging.getLogger().removeHandler(handler)
+
+
+def test_process_batch_should_log_each_record_trace_id_when_batch_mixed(
+    deps: Dependencies, json_lines: list[dict]
+) -> None:
+    traced = record("{a", f"00-{TRACE_ID}-00f067aa0ba902b7-01")
+    untraced = record("{b")
+
+    process_batch({"Records": [traced, untraced]}, deps)
+
+    trace_ids = {d["messageId"]: d["traceId"] for d in json_lines if d.get("event") == "EVENT_UNPROCESSABLE"}
+    assert trace_ids[traced["messageId"]] == TRACE_ID
+    assert re.fullmatch(r"[0-9a-f]{32}", trace_ids[untraced["messageId"]])
+    assert trace_ids[untraced["messageId"]] != TRACE_ID
+
+
+def test_process_batch_should_not_add_trace_id_when_logging_outside_record_processing(
+    deps: Dependencies, json_lines: list[dict]
+) -> None:
+    process_batch({"Records": [record("{a", f"00-{TRACE_ID}-00f067aa0ba902b7-01")]}, deps)
+
+    [summary] = [d for d in json_lines if d.get("event") == "BATCH_PROCESSED"]
+    assert "traceId" not in summary

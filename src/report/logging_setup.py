@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from report.log_events import LogEvent
+from report.tracing import current_trace
 
 
 class JsonFormatter(logging.Formatter):
@@ -15,6 +16,9 @@ class JsonFormatter(logging.Formatter):
             "logger": record.name,
             "message": record.getMessage(),
         }
+        trace = current_trace.get()
+        if trace is not None:
+            payload["traceId"] = trace.trace_id
         event = getattr(record, "event", None)
         if event is not None:
             payload["event"] = str(event)

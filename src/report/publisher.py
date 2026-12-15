@@ -8,6 +8,7 @@ from typing import Any
 from report.clock import require_utc, utc_now
 from report.log_events import LogEvent
 from report.logging_setup import log_extra
+from report.tracing import TRACEPARENT_ATTRIBUTE, current_trace, outgoing_traceparent
 
 logger = logging.getLogger(__name__)
 
@@ -59,6 +60,14 @@ def build_report_ready_envelope(
     }
 
 
+def _message_attributes() -> dict[str, dict[str, str]]:
+    attributes = {EVENT_TYPE_ATTRIBUTE: {"DataType": "String", "StringValue": REPORT_READY}}
+    trace = current_trace.get()
+    if trace is not None:
+        attributes[TRACEPARENT_ATTRIBUTE] = {"DataType": "String", "StringValue": outgoing_traceparent(trace)}
+    return attributes
+
+
 class ReportReadyPublisher:
     def __init__(
         self,
@@ -86,7 +95,7 @@ class ReportReadyPublisher:
         self._sns_client.publish(
             TopicArn=self._resolve_topic_arn(),
             Message=json.dumps(envelope),
-            MessageAttributes={EVENT_TYPE_ATTRIBUTE: {"DataType": "String", "StringValue": REPORT_READY}},
+            MessageAttributes=_message_attributes(),
         )
         logger.info(
             "ReportReady published",

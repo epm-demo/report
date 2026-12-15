@@ -62,8 +62,11 @@ def report_payload(**overrides: Any) -> dict[str, Any]:
     }
 
 
-def record(body: Any) -> dict[str, Any]:
-    return {"messageId": new_id(), "body": body}
+def record(body: Any, traceparent: str | None = None) -> dict[str, Any]:
+    result: dict[str, Any] = {"messageId": new_id(), "body": body}
+    if traceparent is not None:
+        result["messageAttributes"] = {"traceparent": {"stringValue": traceparent, "dataType": "String"}}
+    return result
 
 
 class FakeRepository:
