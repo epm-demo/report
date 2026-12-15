@@ -1,3 +1,4 @@
+import json
 from datetime import date
 from decimal import Decimal
 
@@ -8,6 +9,7 @@ from unit_support import (
     FakeDatabase,
     FakePublisher,
     FakeRepository,
+    FakeSns,
     FakeStorage,
     envelope_body,
     order_payload,
@@ -17,6 +19,7 @@ from unit_support import (
 
 from report.consumers import ConsumerContext, dispatch
 from report.envelope import Envelope, parse_envelope
+from report.publisher import ReportReadyPublisher
 
 
 def to_envelope(event_type: str, payload: dict) -> Envelope:
@@ -66,6 +69,24 @@ def test_dispatch_should_fetch_render_store_and_publish_when_report_requested(
     assert publisher.published == [
         (payload["requestId"], payload["clientId"], "sales-by-product", PRESIGNED_URL, FIXED_NOW.replace(hour=10))
     ]
+
+
+def test_dispatch_should_publish_report_ready_with_same_event_id_when_report_requested_is_redelivered(
+    context: ConsumerContext, sns: FakeSns
+) -> None:
+    payload = report_payload()
+    redelivery = ConsumerContext(
+        **{**context.__dict__, "publisher": ReportReadyPublisher(sns, "events", "arn:test:events", lambda: FIXED_NOW)}
+    )
+    envelope = to_envelope("ReportRequested", payload)
+
+    dispatch(envelope, redelivery)
+    dispatch(envelope, redelivery)
+
+    published = [json.loads(call["Message"]) for call in sns.publish_calls]
+    assert len(published) == 2
+    assert published[0]["eventId"] == published[1]["eventId"]
+    assert [event["payload"]["requestId"] for event in published] == [payload["requestId"]] * 2
 
 
 def test_dispatch_should_not_publish_when_storing_fails(context: ConsumerContext, publisher: FakePublisher) -> None:
