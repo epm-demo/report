@@ -50,6 +50,20 @@ jobs:
             exit 1
           fi
 
+      - name: Keep only the newest zips
+        env:
+          BUCKET: ${{ vars.ARTIFACT_BUCKET }}
+          KEEP: 10
+        run: |
+          keys=$(aws s3api list-objects-v2 --bucket "$BUCKET" --prefix report-lambda/ \
+            --query 'sort_by(Contents, &LastModified)[].Key' --output json)
+          mapfile -t old < <(jq -r --argjson keep "$KEEP" '(. // [])[:-$keep][]' <<<"$keys")
+          for key in "${old[@]}"; do
+            aws s3api delete-object --bucket "$BUCKET" --key "$key"
+            echo "Deleted s3://${BUCKET}/${key}"
+          done
+          echo "Removed ${#old[@]} old zip(s); the newest ${KEEP} stay"
+
   deploy-dev:
     name: Deploy to development (disabled until the development environment exists)
     if: false && github.event_name == 'push' && github.ref == 'refs/heads/develop'
