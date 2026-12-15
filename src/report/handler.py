@@ -18,6 +18,7 @@ from report.publisher import ReportReadyPublisher
 from report.report_catalog import get_pipeline
 from report.repositories import PostgresRepository
 from report.storage import ReportStorage
+from report.tracing import trace_scope
 
 logger = logging.getLogger(__name__)
 
@@ -77,6 +78,11 @@ def process_batch(event: Mapping[str, Any], deps: Dependencies) -> dict[str, lis
 
 
 def _try_process(record: Mapping[str, Any], context: ConsumerContext, deps: Dependencies) -> bool:
+    with trace_scope(record):
+        return _process_guarded(record, context, deps)
+
+
+def _process_guarded(record: Mapping[str, Any], context: ConsumerContext, deps: Dependencies) -> bool:
     try:
         process_record(record, context)
         return True

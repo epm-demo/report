@@ -1,9 +1,10 @@
 import json
+import re
 import uuid
 from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
-from unit_support import FIXED_NOW, FakeSns
+from unit_support import FIXED_NOW, FakeSns, record
 
 from report.clock import NaiveDatetimeError
 from report.publisher import (
@@ -13,6 +14,7 @@ from report.publisher import (
     format_instant,
     resolve_topic_arn,
 )
+from report.tracing import trace_scope
 
 EXPIRES_AT = datetime(2026, 12, 8, 9, 15, 30, tzinfo=UTC)
 
@@ -93,3 +95,34 @@ def test_resolve_topic_arn_should_match_exact_name_when_longer_name_shares_suffi
 def test_resolve_topic_arn_should_raise_when_topic_is_missing() -> None:
     with pytest.raises(TopicNotFoundError, match="events"):
         resolve_topic_arn(FakeSns(topic_arns=[["arn:aws:sns:r:1:other"]]), "events")
+
+
+def test_publish_should_send_traceparent_with_same_trace_id_when_trace_active(sns: FakeSns) -> None:
+    trace_id = "4bf92f3577b34da6a3ce929d0e0e4736"
+    publisher = make_publisher(sns)
+
+    with trace_scope(record("{}", f"00-{trace_id}-00f067aa0ba902b7-00")):
+        publish_default(publisher)
+
+    attributes = sns.publish_calls[0]["MessageAttributes"]
+    assert attributes["eventType"] == {"DataType": "String", "StringValue": "ReportReady"}
+    assert attributes["traceparent"]["DataType"] == "String"
+    assert re.fullmatch(
+        rf"00-{trace_id}-(?!00f067aa0ba902b7)[0-9a-f]{{16}}-00", attributes["traceparent"]["StringValue"]
+    )
+
+
+def test_publish_should_send_traceparent_with_default_flags_when_trace_was_generated(sns: FakeSns) -> None:
+    publisher = make_publisher(sns)
+
+    with trace_scope(record("{}")):
+        publish_default(publisher)
+
+    value = sns.publish_calls[0]["MessageAttributes"]["traceparent"]["StringValue"]
+    assert re.fullmatch(r"00-[0-9a-f]{32}-[0-9a-f]{16}-01", value)
+
+
+def test_publish_should_omit_traceparent_when_no_trace_active(sns: FakeSns) -> None:
+    publish_default(make_publisher(sns))
+
+    assert set(sns.publish_calls[0]["MessageAttributes"]) == {"eventType"}
