@@ -64,11 +64,46 @@ jobs:
           done
           echo "Removed ${#old[@]} old zip(s); the newest ${KEEP} stay"
 
+  terraform-changes:
+    name: Detect Terraform changes
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [[ "$BEFORE" =~ ^0+$ ]] || ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null \
+              || ! git diff --quiet "$BEFORE" "$GITHUB_SHA" -- terraform .github/workflows/terraform.yml; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  terraform-apply:
+    name: Apply Terraform
+    if: needs.terraform-changes.outputs.changed == 'true'
+    needs: [publish-zip, terraform-changes]
+    uses: ./.github/workflows/terraform.yml
+    secrets: inherit
+    with:
+      initial-artifact-key: report-lambda/${{ github.sha }}.zip
+    permissions:
+      contents: read
+      id-token: write
+
   deploy-dev:
-    name: Deploy to development (disabled until the development environment exists)
-    if: false && github.event_name == 'push' && github.ref == 'refs/heads/develop'
-    needs: build
+    name: Deploy to development
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/develop' && needs.publish-zip.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.terraform-apply.result) }}
+    needs: [build, publish-zip, terraform-apply]
     uses: ./.github/workflows/deploy.yml
+    secrets: inherit
     with:
       environment: development
     permissions:

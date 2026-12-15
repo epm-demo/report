@@ -31,3 +31,7 @@ def build_sqs_client(settings: Settings) -> Any:
         endpoint_url=settings.aws_endpoint_url,
         region_name=settings.aws_region,
     )
+
+
+def build_rds_client(settings: Settings) -> Any:
+    return boto3.client("rds", region_name=settings.aws_region)

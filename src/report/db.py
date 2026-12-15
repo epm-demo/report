@@ -4,7 +4,9 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 
 import pg8000.dbapi
+from botocore.exceptions import BotoCoreError, ClientError
 
+from report.aws import build_rds_client
 from report.config import Settings
 
 logger = logging.getLogger(__name__)
@@ -14,18 +16,30 @@ class DatabaseError(RuntimeError):
     pass
 
 
+def _resolve_password(settings: Settings) -> str:
+    if not settings.db_iam_auth:
+        return settings.db_password
+    return build_rds_client(settings).generate_db_auth_token(
+        DBHostname=settings.db_host,
+        Port=settings.db_port,
+        DBUsername=settings.db_user,
+        Region=settings.aws_region,
+    )
+
+
 def connect(settings: Settings) -> pg8000.dbapi.Connection:
-    ssl_context = ssl.create_default_context() if settings.db_ssl else None
+    ssl_context = ssl.create_default_context(cafile=settings.db_ssl_ca_file) if settings.db_ssl else None
     try:
+        password = _resolve_password(settings)
         return pg8000.dbapi.connect(
             host=settings.db_host,
             port=settings.db_port,
             database=settings.db_name,
             user=settings.db_user,
-            password=settings.db_password,
+            password=password,
             ssl_context=ssl_context,
         )
-    except (pg8000.dbapi.Error, OSError) as error:
+    except (pg8000.dbapi.Error, OSError, BotoCoreError, ClientError) as error:
         raise DatabaseError(f"cannot connect to {settings.db_host}:{settings.db_port}/{settings.db_name}") from error
 
 

@@ -1,0 +1,85 @@
+name: Terraform
+
+on:
+  pull_request:
+    paths:
+      - terraform/**
+      - .github/workflows/terraform.yml
+  workflow_call:
+    inputs:
+      initial-artifact-key:
+        description: S3 key of the Lambda zip used when the function is first created
+        required: true
+        type: string
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: Terraform plan
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: terraform
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_TF_PLAN_ROLE_ARN }}
+          aws-region: eu-north-1
+          mask-aws-account-id: true
+      - name: Check formatting
+        run: terraform fmt -check -recursive
+      - name: Initialise
+        run: terraform init -input=false
+      - name: Validate
+        run: terraform validate
+      - name: Plan
+        env:
+          INITIAL_ARTIFACT_KEY: report-lambda/${{ github.event.pull_request.head.sha }}.zip
+        run: |
+          terraform plan -lock=false -input=false -var "initial_artifact_key=${INITIAL_ARTIFACT_KEY}" -out tfplan
+          terraform show -no-color tfplan
+
+  apply:
+    name: Terraform apply
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: terraform-apply-report
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: terraform
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_TF_APPLY_ROLE_ARN }}
+          aws-region: eu-north-1
+          mask-aws-account-id: true
+      - name: Initialise
+        run: terraform init -input=false
+      - name: Apply
+        env:
+          INITIAL_ARTIFACT_KEY: ${{ inputs.initial-artifact-key || format('report-lambda/{0}.zip', github.sha) }}
+        run: terraform apply -auto-approve -input=false -lock-timeout=5m -var "initial_artifact_key=${INITIAL_ARTIFACT_KEY}"
