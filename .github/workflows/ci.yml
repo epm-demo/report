@@ -91,6 +91,7 @@ jobs:
     if: needs.terraform-changes.outputs.changed == 'true'
     needs: [publish-zip, terraform-changes]
     uses: ./.github/workflows/terraform.yml
+    secrets: inherit
     with:
       initial-artifact-key: report-lambda/${{ github.sha }}.zip
     permissions:
@@ -102,6 +103,7 @@ jobs:
     if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/develop' && needs.publish-zip.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.terraform-apply.result) }}
     needs: [build, publish-zip, terraform-apply]
     uses: ./.github/workflows/deploy.yml
+    secrets: inherit
     with:
       environment: development
     permissions:

@@ -36,7 +36,7 @@ jobs:
           terraform_wrapper: false
       - uses: aws-actions/configure-aws-credentials@v6
         with:
-          role-to-assume: ${{ vars.AWS_TF_PLAN_ROLE_ARN }}
+          role-to-assume: ${{ secrets.AWS_TF_PLAN_ROLE_ARN }}
           aws-region: eu-north-1
           mask-aws-account-id: true
       - name: Check formatting
@@ -74,7 +74,7 @@ jobs:
           terraform_wrapper: false
       - uses: aws-actions/configure-aws-credentials@v6
         with:
-          role-to-assume: ${{ vars.AWS_TF_APPLY_ROLE_ARN }}
+          role-to-assume: ${{ secrets.AWS_TF_APPLY_ROLE_ARN }}
           aws-region: eu-north-1
           mask-aws-account-id: true
       - name: Initialise
