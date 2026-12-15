@@ -12,6 +12,7 @@ from report.publisher import (
     TopicNotFoundError,
     build_report_ready_envelope,
     format_instant,
+    report_ready_event_id,
     resolve_topic_arn,
 )
 from report.tracing import trace_scope
@@ -65,14 +66,22 @@ def test_build_report_ready_envelope_should_follow_event_contract_when_fields_ar
     }
 
 
-def test_publish_should_use_new_event_id_when_same_request_is_published_again(sns: FakeSns) -> None:
+def test_publish_should_reuse_event_id_when_same_request_is_published_again(sns: FakeSns) -> None:
     publisher = make_publisher(sns)
 
     publish_default(publisher)
     publish_default(publisher)
 
     ids = {json.loads(call["Message"])["eventId"] for call in sns.publish_calls}
-    assert len(ids) == 2
+    assert len(ids) == 1
+
+
+def test_report_ready_event_id_should_be_deterministic_when_request_id_is_same() -> None:
+    assert report_ready_event_id("req-1") == report_ready_event_id("req-1")
+
+
+def test_report_ready_event_id_should_differ_when_request_ids_differ() -> None:
+    assert report_ready_event_id("req-1") != report_ready_event_id("req-2")
 
 
 def test_publish_should_resolve_topic_arn_by_name_once_when_arn_not_configured() -> None:

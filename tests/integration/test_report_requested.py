@@ -142,7 +142,7 @@ def test_report_requested_should_keep_one_object_when_request_is_redelivered(
     assert object_keys(s3_client, bucket, request_id) == [f"reports/{request_id}.pdf"]
 
 
-def test_report_requested_should_publish_report_ready_again_when_request_is_redelivered(
+def test_report_requested_should_publish_report_ready_again_with_same_event_id_when_request_is_redelivered(
     deliver: Deliver, client_with_sales: str, report_ready_inbox: ReportReadyInbox
 ) -> None:
     request_id = new_id()
@@ -156,6 +156,7 @@ def test_report_requested_should_publish_report_ready_again_when_request_is_rede
     assert len(first) == 1
     assert len(second) == 1
     assert second[0].envelope["payload"]["requestId"] == request_id
+    assert second[0].envelope["eventId"] == first[0].envelope["eventId"]
 
 
 def test_report_requested_should_store_no_object_when_report_type_is_unknown(

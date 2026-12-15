@@ -15,6 +15,7 @@ logger = logging.getLogger(__name__)
 REPORT_READY = "ReportReady"
 REPORT_READY_VERSION = 1
 EVENT_TYPE_ATTRIBUTE = "eventType"
+REPORT_READY_EVENT_NAMESPACE = uuid.UUID("58be114d-1de4-4ffb-825f-c829ca8cefad")
 
 
 class TopicNotFoundError(LookupError):
@@ -34,6 +35,10 @@ def resolve_topic_arn(sns_client: Any, topic_name: str) -> str:
 
 def format_instant(instant: datetime) -> str:
     return require_utc(instant, "instant").strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def report_ready_event_id(request_id: str) -> uuid.UUID:
+    return uuid.uuid5(REPORT_READY_EVENT_NAMESPACE, request_id)
 
 
 def build_report_ready_envelope(
@@ -90,7 +95,13 @@ class ReportReadyPublisher:
         expires_at: datetime,
     ) -> None:
         envelope = build_report_ready_envelope(
-            uuid.uuid4(), self._clock(), request_id, client_id, report_type, download_url, expires_at
+            report_ready_event_id(request_id),
+            self._clock(),
+            request_id,
+            client_id,
+            report_type,
+            download_url,
+            expires_at,
         )
         self._sns_client.publish(
             TopicArn=self._resolve_topic_arn(),
