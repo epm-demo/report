@@ -19,22 +19,44 @@ jobs:
     permissions:
       id-token: write
     steps:
-      - uses: actions/download-artifact@v8
+      - name: Download the built zip
+        if: vars.ARTIFACT_BUCKET == ''
+        uses: actions/download-artifact@v8
         with:
           name: report-lambda
       - uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
+          mask-aws-account-id: true
       - name: Update Lambda function code
         env:
           FUNCTION_NAME: ${{ vars.LAMBDA_FUNCTION_NAME }}
+          ARTIFACT_BUCKET: ${{ vars.ARTIFACT_BUCKET }}
         run: |
-          aws lambda update-function-code \
-            --function-name "$FUNCTION_NAME" \
-            --zip-file fileb://report-lambda.zip \
-            --publish
+          if [ -n "$ARTIFACT_BUCKET" ]; then
+            aws lambda update-function-code \
+              --function-name "$FUNCTION_NAME" \
+              --s3-bucket "$ARTIFACT_BUCKET" \
+              --s3-key "report-lambda/${GITHUB_SHA}.zip" \
+              --publish
+          else
+            aws lambda update-function-code \
+              --function-name "$FUNCTION_NAME" \
+              --zip-file fileb://report-lambda.zip \
+              --publish
+          fi
       - name: Wait for the update to finish
         env:
           FUNCTION_NAME: ${{ vars.LAMBDA_FUNCTION_NAME }}
         run: aws lambda wait function-updated --function-name "$FUNCTION_NAME"
+      - name: Record the deployed zip for Terraform
+        if: vars.ARTIFACT_KEY_PARAMETER != ''
+        env:
+          ARTIFACT_KEY_PARAMETER: ${{ vars.ARTIFACT_KEY_PARAMETER }}
+        run: |
+          aws ssm put-parameter \
+            --name "$ARTIFACT_KEY_PARAMETER" \
+            --type String \
+            --value "report-lambda/${GITHUB_SHA}.zip" \
+            --overwrite
