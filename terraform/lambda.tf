@@ -4,12 +4,12 @@ resource "aws_cloudwatch_log_group" "report" {
 }
 
 resource "aws_ssm_parameter" "artifact_key" {
-  name  = "/epm-demo/report/artifact-key"
-  type  = "String"
-  value = var.initial_artifact_key
+  name           = "/epm-demo/report/artifact-key"
+  type           = "String"
+  insecure_value = var.initial_artifact_key
 
   lifecycle {
-    ignore_changes = [value]
+    ignore_changes = [insecure_value]
   }
 }
 
@@ -23,7 +23,7 @@ resource "aws_lambda_function" "report" {
   timeout       = var.lambda_timeout_seconds
 
   s3_bucket = data.aws_s3_bucket.artifacts.id
-  s3_key    = aws_ssm_parameter.artifact_key.value
+  s3_key    = aws_ssm_parameter.artifact_key.insecure_value
 
   vpc_config {
     subnet_ids         = split(",", local.foundation["subnets/private"])
@@ -49,7 +49,6 @@ resource "aws_lambda_function" "report" {
   depends_on = [
     aws_cloudwatch_log_group.report,
     aws_iam_role_policy.lambda,
-    terraform_data.foundation_contract,
   ]
 
   lifecycle {
