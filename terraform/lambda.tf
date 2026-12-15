@@ -38,7 +38,6 @@ resource "aws_lambda_function" "report" {
       REPORT_DB_NAME          = var.database_name
       REPORT_DB_USER          = var.database_user
       REPORT_DB_SSL           = "true"
-      REPORT_DB_SSL_ROOT_CERT = "/var/task/report/certs/rds-global-bundle.pem"
       REPORT_AWS_ENDPOINT_URL = ""
       REPORT_AWS_REGION       = local.region
       REPORT_TOPIC_ARN        = local.events_topic_arn
