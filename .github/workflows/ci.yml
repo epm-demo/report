@@ -17,6 +17,39 @@ jobs:
     with:
       build-zip: ${{ github.event_name == 'push' }}
 
+  publish-zip:
+    name: Publish Lambda zip to S3
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: report-lambda
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ARTIFACT_UPLOAD_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Upload the tested zip under its commit hash
+        env:
+          BUCKET: ${{ vars.ARTIFACT_BUCKET }}
+          KEY: report-lambda/${{ github.sha }}.zip
+        run: |
+          if uploaded=$(aws s3api put-object --bucket "$BUCKET" --key "$KEY" --body report-lambda.zip \
+              --checksum-algorithm SHA256 --if-none-match '*' 2>&1); then
+            echo "Uploaded s3://${BUCKET}/${KEY}"
+            echo "$uploaded"
+          elif grep -q PreconditionFailed <<<"$uploaded"; then
+            echo "::notice::s3://${BUCKET}/${KEY} already exists; zips are never overwritten"
+          else
+            echo "$uploaded"
+            exit 1
+          fi
+
   deploy-dev:
     name: Deploy to development (disabled until the development environment exists)
     if: false && github.event_name == 'push' && github.ref == 'refs/heads/develop'
