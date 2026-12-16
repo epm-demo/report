@@ -40,7 +40,7 @@ variable "database_user" {
 }
 
 variable "otel_python_layer_arn" {
-  description = "Versioned ARN of the AWS Lambda Layer for OpenTelemetry (Python) in this Region. CI passes it from the OTEL_PYTHON_LAYER_ARN repository variable."
+  description = "Versioned ARN of the AWS Lambda Layer for OpenTelemetry (Python) in this Region. CI passes it from the OTEL_PYTHON_LAYER_ARN repository secret, which keeps the AWS account id in it out of public logs."
   type        = string
   sensitive   = true
 
