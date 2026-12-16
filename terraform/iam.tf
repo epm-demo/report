@@ -60,6 +60,12 @@ data "aws_iam_policy_document" "lambda_runtime" {
     actions   = ["rds-db:connect"]
     resources = ["arn:aws:rds-db:${local.region}:${local.account_id}:dbuser:${local.rds_resource_id}/${var.database_user}"]
   }
+
+  statement {
+    sid       = "WriteTraces"
+    actions   = ["xray:PutTraceSegments", "xray:PutTelemetryRecords"]
+    resources = ["*"]
+  }
 }
 
 resource "aws_iam_role" "lambda" {

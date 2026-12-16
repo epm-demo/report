@@ -47,6 +47,7 @@ jobs:
         run: terraform validate
       - name: Plan
         env:
+          TF_VAR_otel_python_layer_arn: ${{ secrets.OTEL_PYTHON_LAYER_ARN }}
           INITIAL_ARTIFACT_KEY: report-lambda/${{ github.event.pull_request.head.sha }}.zip
         run: |
           terraform plan -lock=false -input=false -var "initial_artifact_key=${INITIAL_ARTIFACT_KEY}" -out tfplan
@@ -81,5 +82,6 @@ jobs:
         run: terraform init -input=false
       - name: Apply
         env:
+          TF_VAR_otel_python_layer_arn: ${{ secrets.OTEL_PYTHON_LAYER_ARN }}
           INITIAL_ARTIFACT_KEY: ${{ inputs.initial-artifact-key || format('report-lambda/{0}.zip', github.sha) }}
         run: terraform apply -auto-approve -input=false -lock-timeout=5m -var "initial_artifact_key=${INITIAL_ARTIFACT_KEY}"

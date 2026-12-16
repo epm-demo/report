@@ -38,3 +38,14 @@ variable "database_user" {
   type    = string
   default = "report"
 }
+
+variable "otel_python_layer_arn" {
+  description = "Versioned ARN of the AWS Lambda Layer for OpenTelemetry (Python) in this Region. CI passes it from the OTEL_PYTHON_LAYER_ARN repository secret, which keeps the AWS account id in it out of public logs."
+  type        = string
+  sensitive   = true
+
+  validation {
+    condition     = can(regex("^arn:aws:lambda:[a-z0-9-]+:[0-9]{12}:layer:AWSOpenTelemetryDistroPython:[0-9]+$", var.otel_python_layer_arn))
+    error_message = "otel_python_layer_arn must be a versioned AWSOpenTelemetryDistroPython layer ARN."
+  }
+}
