@@ -2,8 +2,13 @@ import re
 from typing import Any
 
 import pytest
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+from opentelemetry.trace import SpanKind, StatusCode, format_span_id, format_trace_id
 from unit_support import new_id, record
 
+from report import tracing
 from report.tracing import current_trace, from_record, outgoing_traceparent, trace_scope
 
 TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736"
@@ -86,14 +91,12 @@ def test_from_record_should_generate_different_trace_ids_when_called_twice_witho
     assert from_record(record("{}")).trace_id != from_record(record("{}")).trace_id
 
 
-def test_outgoing_traceparent_should_keep_trace_id_and_flags_and_use_new_span_id_when_context_given() -> None:
+def test_outgoing_traceparent_should_point_at_own_span_when_context_given() -> None:
     context = from_record(record("{}", f"00-{TRACE_ID}-{PARENT_ID}-00"))
 
     value = outgoing_traceparent(context)
 
-    match = re.fullmatch(rf"00-{TRACE_ID}-([0-9a-f]{{16}})-00", value)
-    assert match
-    assert match.group(1) not in {PARENT_ID, context.span_id}
+    assert value == f"00-{TRACE_ID}-{context.span_id}-00"
 
 
 def test_trace_scope_should_expose_context_inside_and_clear_it_after_when_block_completes() -> None:
@@ -107,4 +110,57 @@ def test_trace_scope_should_clear_context_when_block_raises() -> None:
     with pytest.raises(RuntimeError), trace_scope(record("{}")):
         raise RuntimeError("boom")
 
+    assert current_trace.get() is None
+
+
+@pytest.fixture
+def exported_spans(monkeypatch: pytest.MonkeyPatch) -> InMemorySpanExporter:
+    exporter = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    monkeypatch.setattr(tracing, "_tracer", provider.get_tracer("test"))
+    return exporter
+
+
+def test_trace_scope_should_export_consumer_span_under_record_parent_when_sampled(
+    exported_spans: InMemorySpanExporter,
+) -> None:
+    with trace_scope(record("{}", f"00-{TRACE_ID}-{PARENT_ID}-01")) as context:
+        pass
+
+    [span] = exported_spans.get_finished_spans()
+    assert span.kind is SpanKind.CONSUMER
+    assert span.name == "report process"
+    assert format_trace_id(span.context.trace_id) == TRACE_ID
+    assert format_span_id(span.parent.span_id) == PARENT_ID
+    assert context == tracing.TraceContext(TRACE_ID, format_span_id(span.context.span_id), "01")
+
+
+def test_trace_scope_should_export_root_span_when_attribute_missing(exported_spans: InMemorySpanExporter) -> None:
+    with trace_scope(record("{}")) as context:
+        pass
+
+    [span] = exported_spans.get_finished_spans()
+    assert span.parent is None
+    assert context.trace_id == format_trace_id(span.context.trace_id)
+    assert context.span_id == format_span_id(span.context.span_id)
+
+
+def test_trace_scope_should_keep_upstream_trace_without_exporting_when_parent_not_sampled(
+    exported_spans: InMemorySpanExporter,
+) -> None:
+    with trace_scope(record("{}", f"00-{TRACE_ID}-{PARENT_ID}-00")) as context:
+        pass
+
+    assert exported_spans.get_finished_spans() == ()
+    assert (context.trace_id, context.flags) == (TRACE_ID, "00")
+    assert context.span_id != PARENT_ID
+
+
+def test_trace_scope_should_mark_span_failed_when_block_raises(exported_spans: InMemorySpanExporter) -> None:
+    with pytest.raises(RuntimeError), trace_scope(record("{}", f"00-{TRACE_ID}-{PARENT_ID}-01")):
+        raise RuntimeError("boom")
+
+    [span] = exported_spans.get_finished_spans()
+    assert span.status.status_code is StatusCode.ERROR
     assert current_trace.get() is None

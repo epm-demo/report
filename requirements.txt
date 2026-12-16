@@ -12,6 +12,8 @@ jmespath==1.1.0
     # via
     #   boto3
     #   botocore
+opentelemetry-api==1.45.1
+    # via report
 pdfme==0.5.0
     # via report
 pg8000==1.31.8
@@ -26,5 +28,7 @@ scramp==1.5.0
     # via pg8000
 six==1.17.0
     # via python-dateutil
+typing-extensions==4.16.0
+    # via opentelemetry-api
 urllib3==2.8.0
     # via botocore
