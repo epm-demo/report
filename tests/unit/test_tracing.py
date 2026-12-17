@@ -122,18 +122,26 @@ def exported_spans(monkeypatch: pytest.MonkeyPatch) -> InMemorySpanExporter:
     return exporter
 
 
-def test_trace_scope_should_export_consumer_span_under_record_parent_when_sampled(
+def test_trace_scope_should_export_server_span_under_record_parent_when_sampled(
     exported_spans: InMemorySpanExporter,
 ) -> None:
     with trace_scope(record("{}", f"00-{TRACE_ID}-{PARENT_ID}-01")) as context:
         pass
 
     [span] = exported_spans.get_finished_spans()
-    assert span.kind is SpanKind.CONSUMER
+    assert span.kind is SpanKind.SERVER
     assert span.name == "report process"
     assert format_trace_id(span.context.trace_id) == TRACE_ID
     assert format_span_id(span.parent.span_id) == PARENT_ID
     assert context == tracing.TraceContext(TRACE_ID, format_span_id(span.context.span_id), "01")
+
+
+def test_trace_scope_should_export_server_span_when_attribute_missing(exported_spans: InMemorySpanExporter) -> None:
+    with trace_scope(record("{}")):
+        pass
+
+    [span] = exported_spans.get_finished_spans()
+    assert span.kind is SpanKind.SERVER
 
 
 def test_trace_scope_should_export_root_span_when_attribute_missing(exported_spans: InMemorySpanExporter) -> None:
