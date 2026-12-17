@@ -14,7 +14,7 @@ from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapProp
 TRACEPARENT_ATTRIBUTE = "traceparent"
 DEFAULT_FLAGS = "01"
 TRACEPARENT_PATTERN = re.compile(r"00-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})")
-CONSUMER_SPAN_NAME = "report process"
+ENTRY_SPAN_NAME = "report process"
 
 _tracer = trace.get_tracer("report")
 _propagator = TraceContextTextMapPropagator()
@@ -73,9 +73,7 @@ def _context_of(span: Span, record: Mapping[str, Any]) -> TraceContext:
 
 @contextmanager
 def trace_scope(record: Mapping[str, Any]) -> Iterator[TraceContext]:
-    with _tracer.start_as_current_span(
-        CONSUMER_SPAN_NAME, context=_parent_context(record), kind=SpanKind.CONSUMER
-    ) as span:
+    with _tracer.start_as_current_span(ENTRY_SPAN_NAME, context=_parent_context(record), kind=SpanKind.SERVER) as span:
         context = _context_of(span, record)
         token = current_trace.set(context)
         try:
